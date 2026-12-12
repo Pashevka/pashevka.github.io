@@ -136,7 +136,9 @@ function render() {
   const u = state.user, c = state.creator;
   st.innerHTML = `<div class="me"><img src="${esc(c.creator_avatar_url || u.avatar_url)}" alt="">
     <div>Posting as <b>${esc(c.creator_nickname || u.display_name)}</b> <span class="mut">@${esc(c.creator_username || u.username)}</span>
-    <div class="small mut">Videos up to ${c.max_video_post_duration_sec || '?'} seconds</div></div></div>`;
+    <div class="small mut">Videos up to ${c.max_video_post_duration_sec || '?'} seconds</div></div>
+    <button id="disconnect" style="margin-left:auto">Disconnect</button></div>`;
+  $('#disconnect').onclick = async () => { await api('/api/tiktok/disconnect', {channel}); load(); };
   app.innerHTML = state.weeks.map((w, i) => `
     <h2>Week of ${new Date(w.start).toLocaleDateString('en-GB', {day: 'numeric', month: 'long'})}</h2>
     <div class="card">
