@@ -1,0 +1,23 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>clip-factory — TikTok connected</title>
+<style>body{font:16px/1.6 system-ui,-apple-system,sans-serif;max-width:720px;margin:48px auto;padding:0 20px;color:#1a1a1a}a{color:#2563eb}</style></head>
+<body>
+<h1>Connecting TikTok…</h1>
+<p id="msg">Passing the authorization back to clip-factory on this computer.</p>
+<p><a href="index.html">clip-factory</a> · <a href="privacy.html">Privacy Policy</a> · <a href="terms.html">Terms of Service</a></p>
+<script>
+// clip-factory runs on the owner's computer; its local listener finishes the OAuth exchange.
+const q = location.search;
+const p = new URLSearchParams(q);
+if (p.get('error')) {
+  document.querySelector('h1').textContent = 'TikTok was not connected';
+  document.getElementById('msg').textContent = p.get('error_description') || p.get('error');
+} else if (p.get('code')) {
+  location.replace('http://127.0.0.1:8788/tiktok/callback' + q);
+} else {
+  document.querySelector('h1').textContent = 'TikTok callback';
+  document.getElementById('msg').textContent = 'This page receives the TikTok authorization for clip-factory.';
+}
+</script>
+</body></html>
