@@ -77,7 +77,7 @@ function settingsForm(id, creator, saved) {
       <label class="row"><input type="checkbox" checked disabled> AI-generated content label</label>
       <div class="small mut">These videos are made with AI and are always labeled.</div></div>
     <div><b>Before posting</b>
-      <label class="row"><input type="checkbox" data-k="consent"> <span data-consent></span></label></div>
+      <label class="row"><input type="checkbox" data-k="consent" ${saved && saved.consent ? 'checked' : ''}> <span data-consent></span></label></div>
   </div>`;
 }
 
