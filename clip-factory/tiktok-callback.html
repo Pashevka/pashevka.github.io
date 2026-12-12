@@ -14,7 +14,7 @@ if (p.get('error')) {
   document.querySelector('h1').textContent = 'TikTok was not connected';
   document.getElementById('msg').textContent = p.get('error_description') || p.get('error');
 } else if (p.get('code')) {
-  location.replace('http://127.0.0.1:8788/tiktok/callback' + q);
+  location.replace('http://127.0.0.1:8787/tiktok/callback' + q);
 } else {
   document.querySelector('h1').textContent = 'TikTok callback';
   document.getElementById('msg').textContent = 'This page receives the TikTok authorization for clip-factory.';

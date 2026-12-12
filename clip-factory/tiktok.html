@@ -1,0 +1,214 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>clip-factory — TikTok</title>
+<style>
+:root{--page:#f6f6f6;--surface:#fff;--ink:#161616;--ink2:#666;--line:#e2e2e2;--accent:#fe2c55;--good:#0a8a1e;--bad:#c9302c;--soft:#f0f0f0}
+*{box-sizing:border-box}
+body{margin:0;background:var(--page);color:var(--ink);font:15px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+header{background:var(--surface);border-bottom:1px solid var(--line)}
+.wrap{max-width:1100px;margin:0 auto;padding:0 20px}
+header .wrap{display:flex;align-items:center;gap:14px;padding-top:12px;padding-bottom:12px}
+h1{font-size:18px;margin:0}h2{font-size:17px;margin:28px 0 10px}
+.card{background:var(--surface);border-radius:12px;padding:16px 18px;margin:12px 0}
+button{font:inherit;border:0;border-radius:8px;padding:8px 14px;cursor:pointer;background:var(--soft);color:var(--ink)}
+button.primary{background:var(--accent);color:#fff}button:disabled{opacity:.45;cursor:not-allowed}
+select,textarea{font:inherit;color:var(--ink);background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:7px 9px}
+textarea{width:100%;min-height:64px;resize:vertical}
+.me{display:flex;align-items:center;gap:12px}.me img{width:44px;height:44px;border-radius:50%}
+.mut{color:var(--ink2)}.small{font-size:13px}.good{color:var(--good)}.bad{color:var(--bad)}
+.settings{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:14px;align-items:start}
+label.row{display:flex;gap:8px;align-items:center;margin:4px 0}
+.slots{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:12px}
+.slot{background:var(--soft);border-radius:10px;padding:10px}
+.slot video{width:100%;aspect-ratio:9/16;background:#000;border-radius:8px;display:block}
+.slot .when{font-weight:600;margin:8px 0 4px}
+.notice{border-left:3px solid var(--accent);padding:6px 10px;background:var(--soft);border-radius:6px}
+.vids{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:10px}
+.vids a{color:inherit;text-decoration:none}.vids img{width:100%;aspect-ratio:9/16;object-fit:cover;border-radius:8px;background:#000}
+footer{padding:30px 0 50px}a{color:#2563eb}
+</style></head>
+<body>
+<header><div class="wrap"><h1>clip-factory · TikTok</h1><span class="mut small">Posts the owner's own videos to the owner's TikTok account</span></div></header>
+<main class="wrap">
+  <div id="status" class="card mut">Loading…</div>
+  <div id="app"></div>
+</main>
+<footer class="wrap small mut"><a href="index.html">clip-factory</a> · <a href="privacy.html">Privacy Policy</a> · <a href="terms.html">Terms of Service</a></footer>
+<script>
+const API = 'http://127.0.0.1:8787';
+const MUSIC = 'https://www.tiktok.com/legal/page/global/music-usage-confirmation/en';
+const BRANDED = 'https://www.tiktok.com/legal/page/global/bc-policy/en';
+const PRIVACY_LABELS = {PUBLIC_TO_EVERYONE: 'Everyone', MUTUAL_FOLLOW_FRIENDS: 'Friends', FOLLOWER_OF_CREATOR: 'Followers', SELF_ONLY: 'Only me'};
+const $ = (s, el = document) => el.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]));
+let channel, state;
+
+async function api(path, body) {
+  const r = await fetch(API + path, body ? {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)} : {});
+  const data = await r.json();
+  if (!r.ok) throw new Error(data.error || r.status);
+  return data;
+}
+
+function when(iso) {
+  return new Date(iso).toLocaleString('en-GB', {weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit'});
+}
+
+function settingsForm(id, creator, saved) {
+  const opts = (creator.privacy_level_options || []).map(o =>
+    `<option value="${o}" ${saved && saved.privacy_level === o ? 'selected' : ''}>${PRIVACY_LABELS[o] || o}</option>`).join('');
+  const box = (key, label, disabled) => `<label class="row"><input type="checkbox" data-k="${key}" ${disabled ? 'disabled' : ''}
+     ${saved && saved[key] && !disabled ? 'checked' : ''}> ${label}${disabled ? ' <span class="mut small">(turned off in your TikTok settings)</span>' : ''}</label>`;
+  return `<div class="settings" id="${id}">
+    <div><b>Who can view these videos</b><br>
+      <select data-k="privacy_level"><option value="" ${saved ? '' : 'selected'} disabled>Select privacy</option>${opts}</select>
+      <div class="small mut">Choices come from your TikTok account.</div></div>
+    <div><b>Allow users to</b>
+      ${box('allow_comment', 'Comment', creator.comment_disabled)}
+      ${box('allow_duet', 'Duet', creator.duet_disabled)}
+      ${box('allow_stitch', 'Stitch', creator.stitch_disabled)}</div>
+    <div><b>Content disclosure</b>
+      <label class="row"><input type="checkbox" data-k="disclose"> Disclose video content</label>
+      <div data-disclose hidden>
+        <label class="row"><input type="checkbox" data-k="your_brand"> Your brand</label>
+        <label class="row"><input type="checkbox" data-k="branded_content"> Branded content</label>
+        <div class="small mut" data-label></div>
+      </div>
+      <label class="row"><input type="checkbox" checked disabled> AI-generated content label</label>
+      <div class="small mut">These videos are made with AI and are always labeled.</div></div>
+    <div><b>Before posting</b>
+      <label class="row"><input type="checkbox" data-k="consent"> <span data-consent></span></label></div>
+  </div>`;
+}
+
+function readSettings(el) {
+  const out = {};
+  el.querySelectorAll('[data-k]').forEach(i => out[i.dataset.k] = i.type === 'checkbox' ? i.checked : i.value);
+  if (!out.disclose) out.your_brand = out.branded_content = false;
+  return out;
+}
+
+function wireSettings(el, onChange) {
+  const update = () => {
+    const s = readSettings(el);
+    $('[data-disclose]', el).hidden = !s.disclose;
+    $('[data-label]', el).textContent = s.branded_content ? 'Your videos will be labeled "Paid partnership".'
+      : s.your_brand ? 'Your videos will be labeled "Promotional content".' : s.disclose ? 'Choose at least one option.' : '';
+    const priv = $('[data-k=privacy_level]', el);
+    const only = [...priv.options].find(o => o.value === 'SELF_ONLY');
+    if (only) only.disabled = !!s.branded_content;
+    $('[data-consent]', el).innerHTML = s.branded_content
+      ? `By posting, you agree to TikTok's <a href="${BRANDED}" target="_blank">Branded Content Policy</a> and <a href="${MUSIC}" target="_blank">Music Usage Confirmation</a>.`
+      : `By posting, you agree to TikTok's <a href="${MUSIC}" target="_blank">Music Usage Confirmation</a>.`;
+    onChange(s);
+  };
+  el.addEventListener('change', update);
+  update();
+}
+
+function ready(s) {
+  return s.privacy_level && s.consent && (!s.disclose || s.your_brand || s.branded_content);
+}
+
+function slotCard(w, s, creator) {
+  const done = s.status === 'published';
+  const state = done ? `<span class="good">Posted</span>${s.url ? ` · <a href="${esc(s.url)}" target="_blank">open</a>` : ''}`
+    : s.status === 'failed' ? `<span class="bad">Failed: ${esc(s.error)}</span>` : s.status ? esc(s.status) : '<span class="mut">Waiting for its time</span>';
+  if (!s.video) return `<div class="slot"><div class="when">${when(s.slot)}</div><div class="mut small">${s.clip ? 'English version not ready yet' : 'Empty slot'}</div></div>`;
+  return `<div class="slot" data-slot="${esc(s.slot)}">
+    <video src="${esc(s.video_url)}" controls preload="metadata" playsinline></video>
+    <div class="when">${when(s.slot)}</div>
+    <textarea data-caption maxlength="2200" ${done ? 'disabled' : ''}>${esc(s.caption)}</textarea>
+    <div class="small" data-state>${state}</div>
+    ${done ? '' : '<div class="small bad" data-long hidden></div><button data-post disabled>Post now</button>'}
+  </div>`;
+}
+
+function render() {
+  const app = $('#app');
+  const st = $('#status');
+  if (!state.connected) {
+    st.innerHTML = `<b>${esc(state.name)}</b> is not connected to TikTok yet.<br><br><button class="primary" id="connect">Connect TikTok account</button>`;
+    $('#connect').onclick = async () => { location.href = (await api('/api/tiktok/connect?channel=' + channel)).url; };
+    app.innerHTML = '';
+    return;
+  }
+  const u = state.user, c = state.creator;
+  st.innerHTML = `<div class="me"><img src="${esc(c.creator_avatar_url || u.avatar_url)}" alt="">
+    <div>Posting as <b>${esc(c.creator_nickname || u.display_name)}</b> <span class="mut">@${esc(c.creator_username || u.username)}</span>
+    <div class="small mut">Videos up to ${c.max_video_post_duration_sec || '?'} seconds</div></div></div>`;
+  app.innerHTML = state.weeks.map((w, i) => `
+    <h2>Week of ${new Date(w.start).toLocaleDateString('en-GB', {day: 'numeric', month: 'long'})}</h2>
+    <div class="card">
+      ${settingsForm('set' + i, c, w.approval)}
+      <p class="notice small">clip-factory posts each video below at its time with these settings.
+        ${w.approval ? `<b class="good">Approved ${new Date(w.approval.approved_at).toLocaleString('en-GB')}.</b>` : '<b>Not approved yet: nothing from this week will be posted.</b>'}</p>
+      <button class="primary" data-approve="${i}" disabled>${w.approval ? 'Update settings for this week' : 'Approve scheduled posting for this week'}</button>
+      <span class="small" data-approved="${i}"></span>
+    </div>
+    <div class="slots">${w.slots.map(s => slotCard(w, s, c)).join('')}</div>`).join('')
+    + `<h2>Your recent TikTok videos</h2><div class="card"><div id="vids" class="vids mut">Loading…</div></div>`;
+  state.weeks.forEach((w, i) => {
+    const form = $('#set' + i);
+    let current = {};
+    const sync = () => {
+      $(`[data-approve="${i}"]`).disabled = !ready(current);
+      form.parentElement.nextElementSibling.querySelectorAll('.slot').forEach(el => {
+        const b = $('[data-post]', el), v = $('video', el);
+        if (!b) return;
+        const long = v && v.duration && c.max_video_post_duration_sec && v.duration > c.max_video_post_duration_sec;
+        $('[data-long]', el).hidden = !long;
+        if (long) $('[data-long]', el).textContent = `This video is longer than ${c.max_video_post_duration_sec} s and can't be posted.`;
+        b.disabled = !ready(current) || long;
+      });
+    };
+    wireSettings(form, s => { current = s; sync(); });
+    form.parentElement.nextElementSibling.querySelectorAll('video').forEach(v => v.addEventListener('loadedmetadata', sync));
+    $(`[data-approve="${i}"]`).onclick = async () => {
+      const out = $(`[data-approved="${i}"]`);
+      try { await api('/api/tiktok/approve', {channel, start: w.start, ...current}); out.innerHTML = '<span class="good">Saved.</span>'; load(); }
+      catch (e) { out.innerHTML = `<span class="bad">${esc(e.message)}</span>`; }
+    };
+    form.parentElement.nextElementSibling.querySelectorAll('[data-post]').forEach(b => b.onclick = async () => {
+      const el = b.closest('.slot');
+      b.disabled = true;
+      $('[data-state]', el).textContent = 'Uploading to TikTok…';
+      try {
+        const r = await api('/api/tiktok/post', {channel, slot: el.dataset.slot, caption: $('[data-caption]', el).value, ...current});
+        $('[data-state]', el).innerHTML = `<span class="good">Posted.</span> It may take a few minutes to appear on your profile.${r.url ? ` <a href="${esc(r.url)}" target="_blank">open</a>` : ''}`;
+        b.remove();
+        loadVideos();
+      } catch (e) { $('[data-state]', el).innerHTML = `<span class="bad">${esc(e.message)}</span>`; b.disabled = false; }
+    });
+  });
+  loadVideos();
+}
+
+async function loadVideos() {
+  const box = $('#vids');
+  if (!box) return;
+  try {
+    const {videos} = await api('/api/tiktok/videos?channel=' + channel);
+    box.classList.remove('mut');
+    box.innerHTML = videos.length ? videos.map(v => `<a href="${esc(v.share_url)}" target="_blank"><img src="${esc(v.cover_image_url)}" alt="">
+      <div class="small">${esc((v.title || '').slice(0, 60))}</div>
+      <div class="small mut">${v.view_count ?? 0} views · ${v.like_count ?? 0} likes · ${v.comment_count ?? 0} comments · ${v.share_count ?? 0} shares</div></a>`).join('')
+      : '<span class="mut">No public videos yet.</span>';
+  } catch (e) { box.innerHTML = `<span class="bad">${esc(e.message)}</span>`; }
+}
+
+async function load() {
+  const q = new URLSearchParams(location.search);
+  try {
+    const {channels} = await api('/api/tiktok/channels');
+    channel = q.get('channel') || q.get('connected') || channels[0];
+    state = await api('/api/tiktok/state?channel=' + channel);
+    render();
+    if (q.get('error')) $('#status').insertAdjacentHTML('beforeend', `<p class="bad">TikTok: ${esc(q.get('error'))}</p>`);
+  } catch (e) {
+    $('#status').innerHTML = `clip-factory is not running on this computer, or it refused the request.<br><span class="small bad">${esc(e.message)}</span>`;
+  }
+}
+load();
+</script>
+</body></html>
